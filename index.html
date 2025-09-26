@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Calculadora de Raíces (hasta 5 dígitos)</title>
+  <style>
+    :root{
+      --bg:#0b0c10;--panel:#141823;--text:#e7eaf2;--muted:#93a0b9;--accent:#4f9cf9;--border:#1f2534;--radius:16px
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial; background:linear-gradient(180deg,#0b0c10,#0b0c12); color:var(--text)}
+    .wrap{max-width:900px;margin:0 auto;padding:24px}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+    h1{font-size:20px;margin:0}
+    .card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+    .row{display:flex;gap:12px;flex-wrap:wrap}
+    input[type=number]{flex:1;min-width:220px;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:#0e121b;color:var(--text);outline:none}
+    input[type=number]:focus{border-color:#2a3348}
+    button{appearance:none;border:1px solid var(--border);background:linear-gradient(180deg,#1b2130,#161b27);color:var(--text);padding:10px 14px;border-radius:12px;cursor:pointer;font-weight:600}
+    button:hover{border-color:#2a3144}
+    .muted{color:var(--muted);font-size:12px}
+    .result{font:600 16px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; margin-top:10px}
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th,td{border-bottom:1px solid var(--border);padding:8px 6px;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+    th{color:#cfd7ec;font-weight:700}
+    .right{text-align:right}
+    .error{color:#ff8b8b}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Raíces cuadradas — hasta 5 dígitos</h1>
+      <div class="row">
+        <button id="btn-export">Exportar JSON</button>
+        <button id="btn-clear">Limpiar</button>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="row">
+        <input id="input-n" type="number" inputmode="numeric" min="0" max="99999" placeholder="Ingresa un número (0–99999)" />
+        <button id="btn-calc">Calcular √</button>
+      </div>
+      <p class="muted">Se aceptan solo enteros no negativos hasta 5 dígitos. Precisión mostrada: 10 decimales.</p>
+      <div id="feedback" class="error" role="status" aria-live="polite"></div>
+      <div id="last" class="result" aria-live="polite"></div>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <h2 style="margin:0 0 6px 0;font-size:16px">Historial</h2>
+      <table id="tbl">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>n</th>
+            <th>√n</th>
+            <th class="right">timestamp</th>
+          </tr>
+        </thead>
+        <tbody id="rows"><tr><td colspan="4" class="muted">Sin resultados aún.</td></tr></tbody>
+      </table>
+      <p class="muted">El historial se guarda localmente en tu navegador.</p>
+    </section>
+  </div>
+
+  <script>
+    const $ = (s, r=document) => r.querySelector(s);
+    const nInput = $('#input-n');
+    const btnCalc = $('#btn-calc');
+    const btnExport = $('#btn-export');
+    const btnClear = $('#btn-clear');
+    const feedback = $('#feedback');
+    const last = $('#last');
+    const rows = $('#rows');
+    const STORE_KEY = 'raices_hist_v1';
+
+    let hist = [];
+
+    // Utilidades
+    const ts = () => new Date().toISOString();
+    const toFixed = (num, digs=10) => {
+      // Evitar errores binarios comunes y mantener 10 decimales
+      return (Math.round(num * Math.pow(10, digs)) / Math.pow(10, digs)).toFixed(digs);
+    }
+
+    function load(){
+      try{ hist = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); }catch{ hist = []; }
+      render();
+    }
+    function save(){ localStorage.setItem(STORE_KEY, JSON.stringify(hist)); }
+
+    function render(){
+      if(!hist.length){
+        rows.innerHTML = '<tr><td colspan="4" class="muted">Sin resultados aún.</td></tr>';
+        last.textContent = '';
+        return;
+      }
+      rows.innerHTML = hist.map((r,i)=>`
+        <tr>
+          <td>${i+1}</td>
+          <td>${r.n}</td>
+          <td>${r.sqrt}</td>
+          <td class="right">${r.timestamp}</td>
+        </tr>`).join('');
+      const r = hist[hist.length-1];
+      last.textContent = `Último: √${r.n} = ${r.sqrt}`;
+    }
+
+    function validate(nStr){
+      if(nStr === '' || nStr === null) return 'Ingresa un número.';
+      if(!/^\d+$/.test(nStr)) return 'Solo enteros no negativos.';
+      const n = Number(nStr);
+      if(n > 99999) return 'Máximo permitido: 99999 (5 dígitos).';
+      return null;
+    }
+
+    function calc(){
+      feedback.textContent = '';
+      const err = validate(nInput.value.trim());
+      if(err){ feedback.textContent = err; return; }
+      const n = Number(nInput.value.trim());
+      const sqrt = toFixed(Math.sqrt(n), 10);
+      const record = { n, sqrt, timestamp: ts() };
+      hist.push(record);
+      save();
+      render();
+      nInput.select();
+    }
+
+    function exportJSON(){
+      // Exporta todo el historial en JSON
+      const blob = new Blob([JSON.stringify({ calculos: hist }, null, 2)], {type:'application/json;charset=utf-8'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `raices_${new Date().toISOString().replace(/[:.]/g,'-')}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=> URL.revokeObjectURL(a.href), 0);
+    }
+
+    function clearAll(){
+      if(confirm('¿Borrar historial?')){ hist = []; save(); render(); }
+    }
+
+    // Eventos
+    btnCalc.addEventListener('click', calc);
+    nInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter') calc(); });
+    btnExport.addEventListener('click', exportJSON);
+    btnClear.addEventListener('click', clearAll);
+
+    // Autocarga
+    load();
+
+    // Accesibilidad: enfoque inicial
+    setTimeout(()=> nInput.focus(), 150);
+  </script>
+</body>
+</html>
